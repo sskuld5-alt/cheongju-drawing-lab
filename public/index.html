@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#543b99"><title>도면 작업실 · 청주여자중학교</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css"><script type="module" src="./app.mjs"></script></head>
+<body><header><div class="bar"><div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#6347ae"/><path d="m7 13 11-6 11 6v11l-11 6-11-6zm0 0 11 6 11-6m-11 6v11" fill="none" stroke="white" stroke-width="1.7"/></svg>도면 작업실</div><span class="school">청주여자중학교 · 2학년 기술·가정</span></div></header>
+<main><section class="intro"><div><p class="eyebrow">기술적 문제해결과 혁신</p><h1>세 방향에서 본 입체</h1><p>입체를 관찰하고, 세 방향에서 보이는 모양을 모눈에 칠해 보세요.</p></div><button id="teacher" class="secondary">교사용 자료 인쇄</button></section>
+<nav aria-label="수업 메뉴"><button id="workTab" aria-pressed="true">도면 활동지</button><button id="guideTab" aria-pressed="false">학습자료</button></nav>
+<section id="workspace"><div id="progress" aria-label="단계별 진행 상황"></div><section id="activity"></section></section>
+<section id="guide" hidden></section><section id="finish" hidden><h2>세 도면을 모두 완성했어요</h2><p>이름과 학번을 입력하고 결과지를 PDF로 저장해 선생님이 정한 곳에 제출하세요.</p><form id="student" autocomplete="off"><label>이름<input name="studentName" required maxlength="30" autocomplete="off"></label><label>학번<input name="studentId" required maxlength="20" autocomplete="off" inputmode="numeric"></label><button class="primary">결과지 PDF 저장</button></form><p class="note">이름·학번과 풀이 내용은 현재 탭에서만 사용합니다. 새로고침하면 초기화됩니다.</p></section>
+<footer>청주여자중학교 <span>기술·가정 · 제3각법 정투상도</span></footer></main><div id="printout"></div>
+<dialog id="tutorial"><h2>빗면은 반 칸으로 칠해요</h2><p>같은 칸을 누를 때마다 아래 순서로 바뀝니다. 검은 부분이 입체가 차지하는 쪽이에요.</p><div class="cycle"></div><button class="primary" id="start3">3단계 시작</button></dialog></body></html>
