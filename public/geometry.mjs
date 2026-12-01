@@ -54,6 +54,6 @@ export function drawing(blocks,label){
   const pts=polygons.flatMap(f=>f.pts);
   const x=Math.min(...pts.map(p=>p[0]))-42, y=Math.min(...pts.map(p=>p[1]))-12;
   const w=Math.max(...pts.map(p=>p[0]))-x+15,h=Math.max(...pts.map(p=>p[1]),45)-y+15;
-  const colors={front:'#ab95f2',right:'#7564c5',top:'#e1d8ff'};
-  return '<svg class="iso" role="img" aria-label="'+label+' 등각투상도. 정면 화살표는 왼쪽 아래에서 오른쪽 위를 향합니다." viewBox="'+[x,y,w,h].join(' ')+'">'+polygons.map(f=>'<polygon points="'+f.pts.map(p=>p.join(',')).join(' ')+'" fill="'+colors[f.type]+'" stroke="#3d3466" stroke-width="1.3" stroke-linejoin="round"/>').join('')+'<path d="M-25 29L4 12 M-6 13L4 12L0 22" fill="none" stroke="#4a3289" stroke-width="3"/><text x="-36" y="44" font-size="10" font-weight="700" fill="#473378">정면</text></svg>';
+  const colors={front:'#83a6c0',right:'#486d8a',top:'#d8e6ef'};
+  return '<svg class="iso" role="img" aria-label="'+label+' 등각투상도. 정면 화살표는 왼쪽 아래에서 오른쪽 위를 향합니다." viewBox="'+[x,y,w,h].join(' ')+'">'+polygons.map(f=>'<polygon points="'+f.pts.map(p=>p.join(',')).join(' ')+'" fill="'+colors[f.type]+'" stroke="#193953" stroke-width="1.3" stroke-linejoin="round"/>').join('')+'<path d="M-25 29L4 12 M-6 13L4 12L0 22" fill="none" stroke="#193953" stroke-width="3"/><text x="-36" y="44" font-size="10" font-weight="700" fill="#193953">정면</text></svg>';
 }
