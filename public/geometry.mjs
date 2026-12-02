@@ -63,7 +63,7 @@ function dimension(from, to, offset, angle, length, labelY, arrowId) {
     <path d="M${from}L${a} M${to}L${b}" stroke-width="1"/>
     <path d="M${a}L${b}" stroke-width="1.6" marker-start="url(#${arrowId})" marker-end="url(#${arrowId})"/>
     <text transform="translate(${middle}) rotate(${angle})" y="${labelY}" text-anchor="middle"
-      font-size="20" fill="#193953" stroke="white" stroke-width="4" paint-order="stroke">${length*blockMM}mm</text>
+      fill="#193953" stroke="white" stroke-width="4" paint-order="stroke">${length*blockMM}mm</text>
   </g>`;
 }
 export function drawing(blocks,label){
@@ -78,15 +78,17 @@ export function drawing(blocks,label){
   const farRight = iso([right,back,bottom]), upperRight = iso([right,back,top]);
   const id = ++drawingId, gridId = 'iso-grid-'+id, arrowId = 'iso-arrow-'+id;
   const dimensions = [
-    dimension(nearLeft,nearRight,[0,25],30,width,20,arrowId),
-    dimension(nearRight,farRight,[0,25],-30,depth,20,arrowId),
-    dimension(farRight,upperRight,[22,0],-90,height,20,arrowId)
+    dimension(nearLeft,nearRight,[0,17],30,width,17,arrowId),
+    dimension(nearRight,farRight,[0,17],-30,depth,17,arrowId),
+    dimension(farRight,upperRight,[9,0],-90,height,12,arrowId)
   ].join('');
   const colors={front:'#83a6c0',right:'#486d8a',top:'#d8e6ef'};
   const shape = polygons.map(f=>`<polygon points="${f.pts.map(p=>p.join(',')).join(' ')}" fill="${colors[f.type]}" stroke="#193953" stroke-width="1.3" stroke-linejoin="round"/>`).join('');
-  const centerX = (Math.min(-42,nearLeft[0])+farRight[0]+48)/2;
-  const centerY = (Math.min(...polygons.flatMap(f=>f.pts.map(p=>p[1])))+Math.max(45,nearRight[1]+55))/2;
-  return `<svg class="iso" role="img" aria-label="${label} 등각투상도. 가로 ${width*blockMM}mm, 깊이 ${depth*blockMM}mm, 높이 ${height*blockMM}mm. 정면 화살표는 왼쪽 아래에서 오른쪽 위를 향합니다.">
+  const figureWidth = (farRight[0]-nearLeft[0])/0.73;
+  const x = nearLeft[0]-figureWidth*0.11;
+  const y = Math.min(...polygons.flatMap(f=>f.pts.map(p=>p[1])))-8;
+  const figureHeight = nearRight[1]+46-y;
+  return `<svg class="iso" viewBox="${x} ${y} ${figureWidth} ${figureHeight}" font-size="${figureWidth*0.069}" role="img" aria-label="${label} 등각투상도. 가로 ${width*blockMM}mm, 깊이 ${depth*blockMM}mm, 높이 ${height*blockMM}mm. 정면 화살표는 왼쪽 아래에서 오른쪽 위를 향합니다.">
     <defs>
       <pattern id="${gridId}" patternUnits="userSpaceOnUse" width="${2*run}" height="${edge}">
         <path d="M0 0L${2*run} ${edge} M0 ${edge}L${2*run} 0 M0 0V${edge} M${run} 0V${edge} M${2*run} 0V${edge}" fill="none" stroke="var(--grid-line)" stroke-width="1.6"/>
@@ -95,12 +97,11 @@ export function drawing(blocks,label){
         <path d="M0 0L7 3L0 6Z" fill="#193953"/>
       </marker>
     </defs>
-    <svg x="50%" y="50%" width="${blockMM}mm" height="${blockMM}mm" viewBox="0 0 ${edge} ${edge}" overflow="visible">
-      <g transform="translate(${-centerX} ${-centerY})">
-        <rect x="-2000" y="-2000" width="4000" height="4000" fill="url(#${gridId})"/>
-        ${shape}${dimensions}
-        <path d="M-25 29L4 12 M-6 13L4 12L0 22" fill="none" stroke="#193953" stroke-width="3"/><text x="-36" y="44" font-size="10" font-weight="700" fill="#193953">정면</text>
-      </g>
-    </svg>
+    <rect x="${x}" y="${y}" width="${figureWidth}" height="${figureHeight}" fill="url(#${gridId})"/>
+    ${shape}${dimensions}
+    <g transform="translate(${nearLeft})" fill="#193953">
+      <path d="M-14 14L-1 6 M-7 6L-1 6L-3 12" fill="none" stroke="#193953" stroke-width="2"/>
+      <text x="-3" y="40" text-anchor="middle" font-weight="700">정면</text>
+    </g>
   </svg>`;
 }
