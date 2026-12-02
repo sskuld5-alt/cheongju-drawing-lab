@@ -9,7 +9,10 @@ const expected = [
 for(const [i,{blocks}] of lessons.entries()){
  test('단계 '+(i+1)+' 독립 기대값과 블록 배치',()=>{
    const projection=project(blocks);
-   for(const [v,s] of Object.entries(expected[i]))assert.equal(projection[v].join(''),s);
+   for(const [view,shape] of Object.entries(expected[i])){
+     const rows=['000000','000000',...shape.match(/.{3}/g).map(row=>'0'+row+'00'),'000000'];
+     assert.equal(projection[view].join(''),rows.join(''));
+   }
    const wedges=blocks.filter(b=>b.kind==='wedge');
    assert.ok(i===2?wedges.length>=1 && wedges.length<=2:wedges.length===0);
    assert.equal(new Set(wedges.map(b=>b.slope[0])).size,i===2?1:0);
@@ -33,8 +36,8 @@ for(const [i,{blocks}] of lessons.entries()){
 test('네 경사 방향과 시선 방향의 합집합',()=>{
  for(const [slope,front,right] of [['x-',2,1],['x+',3,1],['y-',1,2],['y+',1,3]]){
    const b={x:0,y:0,z:0,kind:'wedge',slope};
-   const p=project([b]);assert.deepEqual([p.top[6],p.front[6],p.right[6]],[1,front,right]);
+   const p=project([b]);assert.deepEqual([p.top[25],p.front[25],p.right[25]],[1,front,right]);
    const other={...b,kind:'cube',x:slope[0]==='y'?1:0,y:slope[0]==='x'?1:0};
-   for(const blocks of [[b,other],[other,b]])assert.equal(project(blocks)[slope[0]==='x'?'front':'right'][6],1);
+   for(const blocks of [[b,other],[other,b]])assert.equal(project(blocks)[slope[0]==='x'?'front':'right'][25],1);
  }
 });

@@ -1,5 +1,6 @@
 export const standard = '[9기가03-08] 설계의 가치와 필요성을 인식하고, 제도의 기본 통칙에 따라 도면을 작성한다.';
-export const N = 3;
+export const N = 6;
+export const start = {row: N - 2, col: 1};
 export const views = { top: '평면도', front: '정면도', right: '우측면도' };
 export const states = ['빈칸','전체','왼쪽 아래 삼각형','오른쪽 아래 삼각형','왼쪽 위 삼각형','오른쪽 위 삼각형'];
 export const paths = ['', 'M0 0H1V1H0Z','M0 0V1H1Z','M1 0V1H0Z','M0 0H1L0 1Z','M0 0H1V1Z'];
@@ -20,8 +21,8 @@ export function project(blocks) {
   const result=blank();
   for(const b of blocks) {
     for(const view of Object.keys(views)) {
-      const col=view==='right'?b.y:b.x;
-      const row=N-1-(view==='top'?b.y:b.z);
+      const col=start.col+(view==='right'?b.y:b.x);
+      const row=start.row-(view==='top'?b.y:b.z);
       let state=1;
       if(view!=='top'){
         const edge=h=>view==='front'?Math.max(height(b,h,0),height(b,h,1)):Math.max(height(b,0,h),height(b,1,h));
