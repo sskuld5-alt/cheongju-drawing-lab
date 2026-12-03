@@ -29,9 +29,10 @@ export function heightTable(blocks) {
 export function edgeLayer(attempt,view,editable=false,feedback=false) {
   const selected = attempt.edges[view], target = attempt.targetEdges[view];
   const checked = feedback && attempt.verdicts[view] === false;
-  const lines = [], buttons = [];
+  const lines = [], hitLayers = [];
   for (const axis of ['h','v']) {
     const horizontal = axis === 'h';
+    const buttons = [];
     for (let r=horizontal?1:0; r<N; r++) for (let c=horizontal?0:1; c<N; c++) {
       const key = [axis,r,c].join('/');
       const on = selected.has(key);
@@ -46,10 +47,10 @@ export function edgeLayer(attempt,view,editable=false,feedback=false) {
       }
       if (editable) {
         const label = views[view]+' '+(r+1)+'행 '+(c+1)+'열 '+(horizontal?'위쪽':'왼쪽')+' 선';
-        buttons.push('<button class="edgeHit" data-edge="'+key+'" aria-label="'+label+'" aria-pressed="'+on+
-          '" style="left:'+x/N*100+'%;top:'+y/N*100+'%"></button>');
+        buttons.push('<button class="edgeHit" data-edge="'+key+'" aria-label="'+label+'" aria-pressed="'+on+'"></button>');
       }
     }
+    if (editable) hitLayers.push('<div class="edgeHits '+axis+'">'+buttons.join('')+'</div>');
   }
-  return '<svg class="edgeLayer" aria-hidden="true" viewBox="0 0 '+N+' '+N+'">'+lines.join('')+'</svg>'+buttons.join('');
+  return '<svg class="edgeLayer" aria-hidden="true" viewBox="0 0 '+N+' '+N+'">'+lines.join('')+'</svg>'+hitLayers.join('');
 }
