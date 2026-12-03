@@ -1,8 +1,13 @@
-import {N,start,standard,views,states,paths,blank,lessons,drawing,project} from './geometry.mjs';
+import {N,start,standard,views,states,paths,blank,lessons,hiddenProblems,drawing,project} from './geometry.mjs';
+import {newAttempt,grade,heightTable,edgeLayer} from './hidden.mjs';
 const $=s=>document.querySelector(s);
 const answers=lessons.map(()=>blank()), keys=lessons.map(l=>project(l.blocks));
 const verdicts=lessons.map(()=>({}));
 let stage=0, finished=false;
+const hiddenStage=lessons.length;
+const attempts=hiddenProblems.map(newAttempt);
+let problemIndex=0, editingLines=false, selectedView='front';
+let fromBack=false;
 function tile(state){
   return '<svg aria-hidden="true" viewBox="0 0 1 1"><path fill="currentColor" d="'+paths[state]+'"/></svg>';
 }
@@ -13,33 +18,83 @@ const startIndex=start.row*N+start.col;
 function cellLabel(name,i,state){
   return name+' '+(1+Math.floor(i/N))+'행 '+(1+i%N)+'열 '+(i===startIndex?'시작 ':'')+states[state];
 }
-function boards(data,interactive=false){
-  return '<div class="boards">'+Object.entries(views).map(([v,name])=>{
+function boards(data,interactive=false,attempt=null,zoomView=null,feedback=false){
+  return '<div class="'+(zoomView?'zoomBoard':'boards')+'">'+Object.entries(views).filter(([v])=>!zoomView || v===zoomView).map(([v,name])=>{
     const cells=data[v].map((s,i)=>{
       const marker=i===startIndex?'<span class="startMark" aria-hidden="true">시작</span>':'';
       const content=tile(s)+marker;
       if(!interactive)return '<i>'+content+'</i>';
       return '<button type="button" data-view="'+v+'" data-cell="'+i+'" aria-label="'+cellLabel(name,i,s)+'">'+content+'</button>';
     }).join('');
-    return '<div class="board '+v+'"><strong>'+name+'</strong><div class="grid">'+cells+'</div><small data-status="'+v+'"></small></div>';
+    let grid='<div class="grid">'+cells+'</div>';
+    if(attempt)grid='<div class="lineBoard">'+grid+edgeLayer(attempt,v,!!zoomView,feedback)+'</div>';
+    return '<div class="board '+v+'"><strong>'+name+'</strong>'+grid+(zoomView?'':'<small data-status="'+v+'"></small>')+'</div>';
   }).join('')+'</div>';
 }
 function status(){
+  const current=stage===hiddenStage?attempts[problemIndex].verdicts:verdicts[stage];
   for(const v of Object.keys(views)){
-    const el=$('[data-status="'+v+'"]'), val=verdicts[stage][v];
+    const el=$('[data-status="'+v+'"]'), val=current[v];
     el.textContent=val===true?'✓ 맞음':val===false?'다시 확인':'';
     el.className=val===false?'wrong':'';
   }
-  $('#next').disabled=!Object.keys(views).every(v=>verdicts[stage][v]===true);
+  $('#next').disabled=!Object.keys(views).every(v=>current[v]===true);
+}
+function hiddenActivity(){
+  const problem=hiddenProblems[problemIndex], attempt=attempts[problemIndex];
+  const viewButtons=Object.entries(views).map(([v,name])=>'<button class="secondary" data-zoom="'+v+'" aria-pressed="'+(selectedView===v)+'">'+name+'</button>').join('');
+  const editor=editingLines?'<div class="viewChoices">'+viewButtons+'</div><div class="zoomScroll">'+boards(attempt.cells,false,attempt,selectedView,true)+'</div>':'';
+  return '<article class="model card"><div class="cardTitle"><span class="tag">숨은선 '+(problemIndex+1)+'/3</span><h2>'+problem.title+'</h2></div><div class="modelTurn"><div class="modelArt">'+drawing(problem.blocks,problem.title,fromBack)+'</div><button type="button" class="secondary" id="turnModel">'+(fromBack?'앞에서 보기':'뒤에서 보기')+'</button></div>'+heightTable(problem.blocks)+'</article>'+
+    '<article class="draft card"><h2>'+(editingLines?'숨은선 그리기':'외형 칠하기')+'</h2><p>'+(editingLines?'도면을 고르고 모눈 선의 가운데를 눌러요. 다시 누르면 점선이 지워져요.':'각 도면의 왼쪽 아래를 ‘시작’ 칸에 맞춰 칠하세요.')+'</p>'+
+    boards(attempt.cells,!editingLines,attempt,null,true)+'<button class="secondary" id="mode">'+(editingLines?'외형 고치기':'숨은선 그리기')+'</button>'+editor+
+    '<div class="actions"><button class="primary" id="check">정답 확인</button><button class="secondary" id="next" disabled>'+(problemIndex===attempts.length-1?'결과지 작성':'다음 문제')+'</button></div><p aria-live="polite" id="feedback"></p></article>';
 }
 function showActivity(){
   const l=lessons[stage];
-  $('#progress').innerHTML=lessons.map((l,i)=>'<div class="step '+(i===stage?'current':i<stage?'done':'')+'" '+(i===stage?'aria-current="step"':'')+'><b>'+String(i+1).padStart(2,'0')+'</b><span>'+l.title+'</span></div>').join('');
-  $('#activity').innerHTML='<article class="model card"><div class="cardTitle"><span class="tag">단계 '+(stage+1)+'</span><h2>'+l.title+'</h2></div><div class="modelArt">'+drawing(l.blocks,l.title)+'</div><h3>입체 관찰</h3><p>화살표 쪽에서 바라본 모양이 정면도예요. 모눈 한 칸은 블록 한 개의 폭(5mm)이에요.</p></article><article class="draft card"><h2>정투상도 작성</h2><p>‘시작’ 칸에 도형의 왼쪽 아래 칸을 맞춰 칠하세요. 면 사이의 선은 생략해요.</p>'+boards(answers[stage],true)+'<div class="actions"><button class="primary" id="check">정답 확인</button><button class="secondary" id="next" disabled>'+(stage===2?'결과지 작성':'다음 단계')+'</button></div><div class="sr" aria-live="polite" id="feedback"></div></article>';
+  $('#progress').innerHTML=[...lessons,{title:'숨은선'}].map((l,i)=>'<div class="step '+(i===stage?'current':i<stage?'done':'')+'" '+(i===stage?'aria-current="step"':'')+'><b>'+String(i+1).padStart(2,'0')+'</b><span>'+l.title+'</span></div>').join('');
+  if(stage===hiddenStage){
+    $('#activity').innerHTML=hiddenActivity();status();return;
+  }
+  $('#activity').innerHTML='<article class="model card"><div class="cardTitle"><span class="tag">단계 '+(stage+1)+'</span><h2>'+l.title+'</h2></div><div class="modelArt">'+drawing(l.blocks,l.title)+'</div><h3>입체 관찰</h3><p>화살표 쪽에서 바라본 모양이 정면도예요. 모눈 한 칸은 블록 한 개의 폭(5mm)이에요.</p></article><article class="draft card"><h2>정투상도 작성</h2><p>‘시작’ 칸에 도형의 왼쪽 아래 칸을 맞춰 칠하세요. 면 사이의 선은 생략해요.</p>'+boards(answers[stage],true)+'<div class="actions"><button class="primary" id="check">정답 확인</button><button class="secondary" id="next" disabled>다음 단계</button></div><div class="sr" aria-live="polite" id="feedback"></div></article>';
   status();
 }
 $('#activity').onclick=e=>{
   const cell=e.target.closest('button[data-cell]');
+  if(stage===hiddenStage){
+    const attempt=attempts[problemIndex], button=e.target.closest('button');
+    if(!button)return;
+    let focus='';
+    if(cell){
+      const {view,cell:index}=cell.dataset;
+      attempt.cells[view][index]=1-attempt.cells[view][index];
+      delete attempt.verdicts[view];
+      focus='[data-view="'+view+'"][data-cell="'+index+'"]';
+    }else if(button.id==='turnModel'){
+      fromBack=!fromBack;focus='#turnModel';
+    }else if(button.id==='mode'){
+      editingLines=!editingLines;focus='#mode';
+    }else if(button.dataset.zoom){
+      selectedView=button.dataset.zoom;focus='[data-zoom="'+selectedView+'"]';
+    }else if(button.dataset.edge){
+      const edges=attempt.edges[selectedView], key=button.dataset.edge;
+      if(edges.has(key))edges.delete(key);else edges.add(key);
+      delete attempt.verdicts[selectedView];
+      focus='[data-edge="'+key+'"]';
+    }else if(button.id==='check'){
+      grade(attempt);focus='#check';
+    }else if(button.id==='next' && !button.disabled){
+      if(problemIndex===attempts.length-1){
+        finished=true;tab(false);$('#student input').focus();return;
+      }
+      problemIndex++;editingLines=false;selectedView='front';fromBack=false;
+    }else return;
+    showActivity();
+    if(focus)$(focus).focus({preventScroll:true});else $('#progress').scrollIntoView();
+    if(Object.values(attempts[problemIndex].verdicts).includes(false)){
+      $('#feedback').textContent='칠한 칸과 점선을 다시 살펴보세요. ×는 지울 선, +는 더 그릴 선이에요.';
+    }
+    return;
+  }
   if(cell){
     const v=cell.dataset.view,i=Number(cell.dataset.cell),row=answers[stage][v];
     row[i]=(row[i]+1)%(stage===2?6:2);
@@ -53,11 +108,12 @@ $('#activity').onclick=e=>{
   }else if(e.target.id==='next' && !$('#next').disabled){
     if(stage===1){$('#tutorial').showModal();}
     else if(stage===0){stage++; showActivity();$('#progress').scrollIntoView();}
-    else{finished=true;tab(false);$('#student input').focus();}
+    else{$('#hiddenTutorial').showModal();}
   }
 };
 $('#tutorial .cycle').innerHTML=cycle();
 $('#start3').onclick=()=>{$('#tutorial').close();stage=2;showActivity();$('#progress').scrollIntoView();};
+$('#start4').onclick=()=>{$('#hiddenTutorial').close();stage=hiddenStage;showActivity();$('#progress').scrollIntoView();};
 function tab(guide){
   $('#guide').hidden=!guide; $('#workspace').hidden=guide||finished; $('#finish').hidden=guide||!finished;
   $('#workTab').setAttribute('aria-pressed',String(!guide));$('#guideTab').setAttribute('aria-pressed',String(guide));
@@ -77,7 +133,10 @@ async function printPages(html){
   $('#printout').innerHTML=html;
   await document.fonts.ready;window.print();
 }
-$('#teacher').onclick=()=>printPages(page('세 방향에서 본 입체',materials())+lessons.map(worksheet).join(''));
+function hiddenWorksheet(problem,i){
+  return page('4단계 · 숨은선 '+(i+1)+'/3 · '+problem.title,'<p>이름 __________________　학번 __________________</p><p>각 도면의 외형을 칠하고, 가려진 모서리는 점선으로 그리세요.</p>'+drawing(problem.blocks,problem.title)+heightTable(problem.blocks)+boards(blank()));
+}
+$('#teacher').onclick=()=>printPages(page('세 방향에서 본 입체',materials())+lessons.map(worksheet).join('')+hiddenProblems.map(hiddenWorksheet).join(''));
 $('#student').onsubmit=e=>{
   e.preventDefault();
   const form=e.currentTarget;
@@ -86,6 +145,10 @@ $('#student').onsubmit=e=>{
   const html=page('세 방향에서 본 입체 · 결과지','<p>'+standard+'</p><p class="identity"></p>'+result);
   const tmp=document.createElement('div');tmp.innerHTML=html;
   tmp.querySelector('.identity').textContent='이름　'+form.elements.studentName.value.trim()+'　　 학번　'+form.elements.studentId.value.trim();
-  printPages(tmp.innerHTML);
+  const hiddenRows=hiddenProblems.map((problem,i)=>'<article class="printRow"><div><h3>숨은선 '+(i+1)+'/3 · '+problem.title+'</h3>'+drawing(problem.blocks,problem.title)+'</div>'+boards(attempts[i].cells,false,attempts[i])+'</article>').join('');
+  const hiddenPage=document.createElement('div');
+  hiddenPage.innerHTML=page('4단계 · 숨은선 결과지','<p class="identity"></p>'+hiddenRows);
+  hiddenPage.querySelector('.identity').textContent=tmp.querySelector('.identity').textContent;
+  printPages(tmp.innerHTML+hiddenPage.innerHTML);
 };
 showActivity();

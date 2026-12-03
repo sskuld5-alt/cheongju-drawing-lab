@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { lessons, faces, project } from '../public/geometry.mjs';
+import { lessons, faces, project, hiddenProblems, projectHiddenEdges } from '../public/geometry.mjs';
+import { newAttempt, grade } from '../public/hidden.mjs';
 const expected = [
  {top:'000010110',front:'000000110',right:'000000110'},
  {top:'000001111',front:'000101111',right:'000110110'},
@@ -40,4 +41,42 @@ test('네 경사 방향과 시선 방향의 합집합',()=>{
    const other={...b,kind:'cube',x:slope[0]==='y'?1:0,y:slope[0]==='x'?1:0};
    for(const blocks of [[b,other],[other,b]])assert.equal(project(blocks)[slope[0]==='x'?'front':'right'][25],1);
  }
+});
+
+const noEdges = () => ({front:new Set(),top:new Set(),right:new Set()});
+const stepLine = ['h/4/1','h/4/2'];
+const expectedHidden = [
+  {...noEdges(),front:new Set(stepLine)},
+  {...noEdges(),right:new Set(stepLine)},
+  {...noEdges(),front:new Set(['h/4/1','v/3/2']),right:new Set(['h/4/2','v/3/2'])}
+];
+for (const [i,problem] of hiddenProblems.entries()) {
+  test(problem.title+' 숨은선 위치와 순서 독립성',()=>{
+    assert.ok(problem.blocks.every(b=>b.kind==='cube'));
+    assert.deepEqual(projectHiddenEdges(problem.blocks),expectedHidden[i]);
+    assert.deepEqual(projectHiddenEdges([...problem.blocks].reverse()),expectedHidden[i]);
+  });
+}
+test('직육면체의 내부 이음매를 제외하고, 겹친 모서리는 보이는 선이 우선',()=>{
+  const blocks=[];
+  for(let x=0;x<2;x++)for(let y=0;y<3;y++)for(let z=0;z<2;z++)blocks.push({x,y,z,kind:'cube'});
+  assert.deepEqual(projectHiddenEdges(blocks),noEdges());
+  // Two low shelves flank a tall middle row. The near shelf covers the far edge.
+  const shelves=blocks.filter(b=>b.y===1 || b.z===0);
+  assert.deepEqual(projectHiddenEdges(shelves).front,new Set());
+});
+test('외형과 숨은선 공동 채점 및 문제별 답 분리',()=>{
+  const a=newAttempt(hiddenProblems[0]), b=newAttempt(hiddenProblems[1]);
+  a.cells=project(hiddenProblems[0].blocks);
+  grade(a);
+  assert.deepEqual(a.verdicts,{top:true,front:false,right:true});
+  a.edges.front=new Set(stepLine);
+  a.edges.front.add('v/3/2');grade(a);
+  assert.equal(a.verdicts.front,false);
+  a.edges.front.delete('v/3/2');grade(a);
+  assert.equal(a.verdicts.front,true);
+  a.cells.front[0]=1;grade(a);
+  assert.equal(a.verdicts.front,false);
+  assert.deepEqual(b.edges,noEdges());
+  assert.deepEqual(b.verdicts,{});
 });

@@ -11,6 +11,58 @@ export const lessons = [
   {title:'빗면 지붕', blocks:[cube(0,0),cube(0,0,1),cube(1,0),{x:1,y:0,z:1,kind:'wedge',slope:'x-'},cube(2,0),cube(2,1),cube(2,2),cube(2,2,1)]}
 ];
 export const blank = () => Object.fromEntries(Object.keys(views).map(v=>[v,Array(N*N).fill(0)]));
+// Rows run from front to back; columns run from left to right.
+function stackedProblem(title, heights) {
+  const blocks = heights.flatMap((row,y) => row.flatMap((h,x) =>
+    Array.from({length:h}, (_,z) => cube(x,y,z))));
+  return {title, blocks};
+}
+export const hiddenProblems = [
+  stackedProblem('A. 앞이 높은 계단', [[2,2],[1,1]]),
+  stackedProblem('B. 오른쪽이 높은 계단', [[1,2],[1,2]]),
+  stackedProblem('C. 뒤 왼쪽만 낮은 블록', [[2,2],[1,2]])
+];
+
+// h/r/c starts at grid vertex (row, column) and goes right; v goes down.
+export function projectHiddenEdges(blocks) {
+  const result = {};
+  for (const view of Object.keys(views)) {
+    const rays = new Map();
+    for (const {x,y,z} of blocks) {
+      const row = start.row - (view === 'top' ? y : z);
+      const col = start.col + (view === 'right' ? y : x);
+      const depth = view === 'front' ? y : view === 'right' ? -x : -z;
+      const key = [row,col].join('/');
+      if (!rays.has(key)) rays.set(key, new Set());
+      rays.get(key).add(depth);
+    }
+    const hidden = new Set();
+    function inspect(axis,row,col,a,b) {
+      const depths = new Set([...a,...b]);
+      if (!depths.size) return;
+      const nearest = Math.min(...depths);
+      if (a.has(nearest) !== b.has(nearest)) return; // Visible edge wins.
+      // The four voxels around a unit segment form a cross-section.
+      // One, three, or two diagonally opposite occupied quadrants make an edge.
+      const planes = new Set([...depths].flatMap(d => [d,d+1]));
+      for (const d of planes) {
+        const bits = [a.has(d-1), b.has(d-1), b.has(d), a.has(d)];
+        const count = bits.filter(Boolean).length;
+        if (count === 1 || count === 3 || (count === 2 && bits[0] === bits[2])) {
+          hidden.add([axis,row,col].join('/'));
+          return;
+        }
+      }
+    }
+    const ray = (r,c) => rays.get([r,c].join('/')) ?? new Set();
+    for (let r=0; r<N; r++) for (let c=0; c<N; c++) {
+      if (r) inspect('h',r,c,ray(r-1,c),ray(r,c));
+      if (c) inspect('v',r,c,ray(r,c-1),ray(r,c));
+    }
+    result[view] = hidden;
+  }
+  return result;
+}
 export function height(b,x,y) {
   if(b.kind==='cube') return 1;
   return {'x+':x,'x-':1-x,'y+':y,'y-':1-y}[b.slope];
@@ -66,11 +118,14 @@ function dimension(from, to, offset, angle, length, labelY, arrowId) {
       fill="#193953" stroke="white" stroke-width="4" paint-order="stroke">${length*blockMM}mm</text>
   </g>`;
 }
-export function drawing(blocks,label){
-  const polygons = faces(blocks);
+export function drawing(blocks,label,fromBack=false){
+  // Turn the cube model half a turn around the vertical axis in camera space.
+  // Each unit interval [x,x+1] becomes [-x-1,-x].
+  const model = fromBack ? blocks.map(b=>({...b,x:-b.x-1,y:-b.y-1})) : blocks;
+  const polygons = faces(model);
   const bounds = axis => [
-    Math.min(...blocks.map(b=>b[axis])),
-    Math.max(...blocks.map(b=>b[axis]+1))
+    Math.min(...model.map(b=>b[axis])),
+    Math.max(...model.map(b=>b[axis]+1))
   ];
   const [left,right] = bounds('x'), [front,back] = bounds('y'), [bottom,top] = bounds('z');
   const width = right-left, depth = back-front, height = top-bottom;
@@ -86,9 +141,12 @@ export function drawing(blocks,label){
   const shape = polygons.map(f=>`<polygon points="${f.pts.map(p=>p.join(',')).join(' ')}" fill="${colors[f.type]}" stroke="#193953" stroke-width="1.3" stroke-linejoin="round"/>`).join('');
   const figureWidth = (farRight[0]-nearLeft[0])/0.73;
   const x = nearLeft[0]-figureWidth*0.11;
-  const y = Math.min(...polygons.flatMap(f=>f.pts.map(p=>p[1])))-8;
+  const arrowAnchor = fromBack ? iso([(left+right)/2,back,top]) : nearLeft;
+  const shapeTop = Math.min(...polygons.flatMap(f=>f.pts.map(p=>p[1])));
+  const y = fromBack ? Math.min(shapeTop-8,arrowAnchor[1]-40) : shapeTop-8;
   const figureHeight = nearRight[1]+46-y;
-  return `<svg class="iso" viewBox="${x} ${y} ${figureWidth} ${figureHeight}" font-size="${figureWidth*0.069}" role="img" aria-label="${label} 등각투상도. 가로 ${width*blockMM}mm, 깊이 ${depth*blockMM}mm, 높이 ${height*blockMM}mm. 정면 화살표는 왼쪽 아래에서 오른쪽 위를 향합니다.">
+  const direction = fromBack ? '오른쪽 위에서 왼쪽 아래' : '왼쪽 아래에서 오른쪽 위';
+  return `<svg class="iso" viewBox="${x} ${y} ${figureWidth} ${figureHeight}" font-size="${figureWidth*0.069}" role="img" aria-label="${label} ${fromBack?'뒤에서 본 ':''}등각투상도. 가로 ${width*blockMM}mm, 깊이 ${depth*blockMM}mm, 높이 ${height*blockMM}mm. 정면 화살표는 ${direction}를 향합니다.">
     <defs>
       <pattern id="${gridId}" patternUnits="userSpaceOnUse" width="${2*run}" height="${edge}">
         <path d="M0 0L${2*run} ${edge} M0 ${edge}L${2*run} 0 M0 0V${edge} M${run} 0V${edge} M${2*run} 0V${edge}" fill="none" stroke="var(--grid-line)" stroke-width="1.6"/>
@@ -99,9 +157,9 @@ export function drawing(blocks,label){
     </defs>
     <rect x="${x}" y="${y}" width="${figureWidth}" height="${figureHeight}" fill="url(#${gridId})"/>
     ${shape}${dimensions}
-    <g transform="translate(${nearLeft})" fill="#193953">
-      <path d="M-14 14L-1 6 M-7 6L-1 6L-3 12" fill="none" stroke="#193953" stroke-width="2"/>
-      <text x="-3" y="40" text-anchor="middle" font-weight="700">정면</text>
+    <g transform="translate(${arrowAnchor})" fill="#193953">
+      <path d="${fromBack?'M28 -18L4 -4 M8 -11L4 -4L12 -4':'M-14 14L-1 6 M-7 6L-1 6L-3 12'}" fill="none" stroke="#193953" stroke-width="2"/>
+      <text x="${fromBack?26:-3}" y="${fromBack?-22:40}" text-anchor="middle" font-weight="700">정면</text>
     </g>
   </svg>`;
 }
