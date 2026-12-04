@@ -1,4 +1,5 @@
 import { diagnose, validAnswer } from '../lib/hint-diagnosis.mjs';
+import { orderedWrongViews } from '../public/hint-sequence.mjs';
 
 const limit = 8192;
 const questions = {
@@ -57,7 +58,7 @@ export default {
     const key = process.env.ANTHROPIC_API_KEY;
     if (!key) return reply(503, {error:'api_key_missing'});
 
-    const wrongViews = [...new Set(mistakes.map(mistake => mistake.view))];
+    const wrongViews = orderedWrongViews(mistakes.map(mistake => mistake.view));
     const progress = answer.progress ?? {turn:0, shown:[]};
     const target = wrongViews[progress.turn % wrongViews.length];
     const targetMistakes = mistakes.filter(mistake => mistake.view === target);
@@ -91,7 +92,7 @@ export default {
         return reply(502, {error:'invalid_hint_selection'});
       }
       const selected = candidates[number-1];
-      return reply(200, {hint:selected.text, id:selected.id, wrongViews});
+      return reply(200, {hint:selected.text, id:selected.id, wrongViews, view:target, turn:progress.turn});
     } catch (error) {
       return reply(502, {error:error.name === 'TimeoutError' ? 'claude_timeout' : 'claude_response_error'});
     }

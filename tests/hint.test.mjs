@@ -2,11 +2,70 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import handler from '../api/hint.js';
 import {blank, lessons, project} from '../public/geometry.mjs';
+import {acceptHint, hintProgress, newHintState, orderedWrongViews, resetHintRound} from '../public/hint-sequence.mjs';
 
 const send = (body, headers = {}) => handler.fetch(new Request('https://school.example/api/hint', {
   method:'POST', headers:{'content-type':'application/json', ...headers}, body
 }));
 const post = answer => send(JSON.stringify(answer));
+
+function reportedDrawing() {
+  const cells = blank();
+  for (const [view, indices] of Object.entries({top:[20,25,26], front:[19,25], right:[25,26,27]})) {
+    for (const index of indices) cells[view][index] = 1;
+  }
+  return cells;
+}
+
+async function nextHint(cells, state, expectedViews) {
+  const response = await post({problem:1, cells, progress:hintProgress(state)});
+  assert.equal(response.status,200);
+  const reply = await response.json();
+  assert.equal(acceptHint(state, expectedViews, reply),true);
+  return reply;
+}
+
+test('1단계 세로 두 칸·가로 세 칸: 정면, 우측, 정면 순으로 새 힌트 표시', async t => {
+  firstCandidate(t);
+  const cells = reportedDrawing(), state = newHintState();
+  const wrong = ['정면도','우측면도'];
+  const ids = [];
+  for (const view of ['정면도','우측면도','정면도']) {
+    assert.deepEqual(hintProgress(state),{turn:ids.length,shown:ids});
+    const reply = await nextHint(cells,state,wrong);
+    assert.equal(reply.view,view);
+    assert.equal(reply.turn,ids.length);
+    assert.equal(state.message,'틀린 도면: 정면도, 우측면도 · '+reply.hint);
+    ids.push(reply.id);
+  }
+  assert.equal(new Set(state.history.map(entry => entry.question)).size,3);
+});
+
+test('같은 답안에서 힌트 후 수정·재채점하면 첫 오답 도면으로 돌아가고 전체 이력 유지', async t => {
+  firstCandidate(t);
+  const cells = reportedDrawing(), state = newHintState();
+  const first = await nextHint(cells,state,['정면도','우측면도']);
+  cells.top[20] = 0;
+  resetHintRound(state);
+  assert.deepEqual(hintProgress(state),{turn:0,shown:[first.id]});
+  const wrong = orderedWrongViews(['우측면도','정면도','평면도']);
+  assert.deepEqual(wrong,['평면도','정면도','우측면도']);
+  assert.equal((await nextHint(cells,state,wrong)).view,'평면도');
+  assert.equal((await nextHint(cells,state,wrong)).view,'정면도');
+  assert.equal(new Set(hintProgress(state).shown).size,3);
+});
+
+test('다른 차례·다른 도면·새 번호로 온 중복 문장은 화면과 사용 횟수를 변경하지 않음', () => {
+  const state = newHintState(), wrongViews = ['정면도','우측면도'];
+  const reply = {turn:0,view:'정면도',wrongViews,id:0,hint:'정면도를 다시 살펴봐요. 테두리를 따라가 볼까요?'};
+  assert.equal(acceptHint(state,wrongViews,{...reply,view:'우측면도'}),false);
+  assert.equal(acceptHint(state,wrongViews,{...reply,hint:reply.hint.replace('정면도','우측면도')}),false);
+  assert.equal(acceptHint(state,wrongViews,reply),true);
+  assert.equal(acceptHint(state,wrongViews,reply),false);
+  const next = {...reply,turn:1,view:'우측면도',id:1,hint:reply.hint.replace('정면도','우측면도')};
+  assert.equal(acceptHint(state,wrongViews,next),false);
+  assert.deepEqual(hintProgress(state),{turn:1,shown:[0]});
+});
 
 test('잘못된 요청, 용량 초과, 정답은 Claude 호출 전에 처리', async t => {
   const external = t.mock.method(globalThis,'fetch', () => { throw new Error(); });
