@@ -36,7 +36,7 @@ test('Claude에는 진단만 전달하고 검증한 힌트만 반환', async t =
   const answer = {problem:1,cells:project(lessons[0].blocks)};
   answer.cells.front[26] = 0;
   answer.cells.right[27] = 1;
-  let selection = 3;
+  let selection = 1;
   let stopReason = 'tool_use';
   let upstreamStatus = 200;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -46,9 +46,9 @@ test('Claude에는 진단만 전달하고 검증한 힌트만 반환', async t =
     assert.equal(max_tokens,200);
     const data = JSON.parse(messages[0].content);
     assert.deepEqual(Object.keys(data).sort(),['candidates','mistakes']);
-    assert.deepEqual(data.mistakes,[{view:'정면도',kind:'칸 누락'}, {view:'우측면도',kind:'칸 초과'}]);
+    assert.deepEqual(data.mistakes,[{view:'정면도',kind:'칸 누락'}]);
     assert.deepEqual(tool_choice,{type:'tool',name:'select_hint'});
-    assert.deepEqual(data.candidates.map(candidate => candidate.number),[1,2,3,4]);
+    assert.deepEqual(data.candidates.map(candidate => candidate.number),[1,2,3]);
     return Response.json({stop_reason:stopReason,content:[
       {type:'text',text:'첫 줄 왼쪽 칸을 지워요.'},
       {type:'tool_use',name:'select_hint',input:{number:selection}}
@@ -56,7 +56,9 @@ test('Claude에는 진단만 전달하고 검증한 힌트만 반환', async t =
   });
   const ok = await post(answer);
   assert.equal(ok.status,200);
-  assert.deepEqual(await ok.json(),{hint:'우측면도를 다시 살펴봐요. 그 방향에서 볼 때 블록이 없는 곳까지 칠하지 않았는지 살펴볼까요?'});
+  const result = await ok.json();
+  assert.deepEqual(result.wrongViews,['정면도','우측면도']);
+  assert.equal(result.hint,'정면도를 다시 살펴봐요. 그 방향에서 보이는 바깥 테두리를 따라가며 빠뜨린 부분이 있는지 살펴볼까요?');
   for (selection of [0,5,'1']) {
     const response = await post(answer);
     assert.equal(response.status,502);
@@ -67,4 +69,70 @@ test('Claude에는 진단만 전달하고 검증한 힌트만 반환', async t =
   assert.deepEqual(await (await post(answer)).json(),{error:'invalid_hint_selection'});
   upstreamStatus = 401;
   assert.deepEqual(await (await post(answer)).json(),{error:'claude_http_error',upstreamStatus:401});
+});
+
+function firstCandidate(t) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = crypto.randomUUID();
+  t.after(() => {
+    if (key === undefined) delete process.env.ANTHROPIC_API_KEY;
+    else process.env.ANTHROPIC_API_KEY = key;
+  });
+  t.mock.method(globalThis,'fetch', async () => Response.json({
+    stop_reason:'tool_use', content:[{type:'tool_use',name:'select_hint',input:{number:1}}]
+  }));
+}
+
+test('두 오답 도면을 순환하고 같은 도면으로 돌아와도 새 문장을 표시', async t => {
+  firstCandidate(t);
+  const cells = project(lessons[0].blocks);
+  cells.front[26] = 0;
+  cells.right[27] = 1;
+  const shown = [], hints = new Set();
+  for (const view of ['정면도','우측면도','정면도']) {
+    const response = await post({problem:1,cells,progress:{turn:shown.length,shown}});
+    assert.equal(response.status,200);
+    const {wrongViews,id,hint} = await response.json();
+    assert.deepEqual(wrongViews,['정면도','우측면도']);
+    assert.ok(hint.startsWith(view));
+    shown.push(id);
+    hints.add(hint);
+  }
+  assert.equal(hints.size,3);
+  assert.equal((await post({problem:1,cells,progress:{turn:0,shown}})).status,400);
+});
+
+test('한 도면에 세 문장 제공, 수정 후 순서만 초기화하고 본 문장은 제외', async t => {
+  firstCandidate(t);
+  const cells = project(lessons[0].blocks);
+  cells.right[27] = 1;
+  const shown = [], hints = new Set();
+  for (let i=0; i<3; i++) {
+    const response = await post({problem:1,cells,progress:{turn:i,shown}});
+    const {wrongViews,id,hint} = await response.json();
+    assert.deepEqual(wrongViews,['우측면도']);
+    shown.push(id);
+    hints.add(hint);
+  }
+  assert.equal(hints.size,3);
+
+  cells.front[26] = 0;
+  const first = await (await post({problem:1,cells})).json();
+  cells.front[25] = 0;
+  const afterEdit = await (await post({problem:1,cells,progress:{turn:0,shown:[first.id]}})).json();
+  assert.ok(afterEdit.hint.startsWith('정면도'));
+  assert.notEqual(afterEdit.hint,first.hint);
+});
+
+test('두 도면의 실수 종류가 같아도 관찰 질문을 반복하지 않음', async t => {
+  firstCandidate(t);
+  const cells = project(lessons[0].blocks);
+  cells.front[0] = cells.right[0] = 1;
+  const shown = [], questions = new Set();
+  for (let turn=0; turn<3; turn++) {
+    const {id,hint} = await (await post({problem:1,cells,progress:{turn,shown}})).json();
+    shown.push(id);
+    questions.add(hint.split('다시 살펴봐요. ')[1]);
+  }
+  assert.equal(questions.size,3);
 });

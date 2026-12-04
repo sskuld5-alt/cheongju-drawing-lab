@@ -8,7 +8,7 @@ const hiddenStage=lessons.length;
 const attempts=hiddenProblems.map(newAttempt);
 let problemIndex=0, editingLines=false, selectedView='front';
 let fromBack=false;
-const hintStates = [...lessons, ...hiddenProblems].map(() => ({used:0, message:'', request:null}));
+const hintStates = [...lessons, ...hiddenProblems].map(() => ({shown:[], turn:0, message:'', request:null}));
 const hintButton = '<button type="button" class="secondary" id="hint" disabled>AI 힌트</button>';
 const hintOutput = '<div id="hintOutput" role="status"></div>';
 const hintFailure = '지금은 힌트를 불러올 수 없어요. 그림을 다시 살펴보세요.';
@@ -21,18 +21,19 @@ function currentResults() {
 }
 function canAsk(state) {
   const results = Object.values(currentResults());
-  return results.length === Object.keys(views).length && results.includes(false) && state.used < 3 && !state.request;
+  return results.length === Object.keys(views).length && results.includes(false) && state.shown.length < 3 && !state.request;
 }
 function updateHint() {
   const state = hintStates[problemNumber()-1];
   $('#hint').disabled = !canAsk(state);
-  $('#hint').textContent = state.used ? 'AI 힌트 ('+state.used+'/3)' : 'AI 힌트';
+  $('#hint').textContent = state.shown.length ? 'AI 힌트 ('+state.shown.length+'/3)' : 'AI 힌트';
   $('#hintOutput').textContent = state.request ? '생각 중...' : state.message;
 }
 function clearHint() {
   const state = hintStates[problemNumber()-1];
   state.request?.abort();
   state.request = null;
+  state.turn = 0;
   state.message = '';
 }
 async function askHint() {
@@ -42,7 +43,7 @@ async function askHint() {
   state.request = request;
   updateHint();
   const attempt = attempts[problemIndex];
-  const body = {problem, cells:stage === hiddenStage ? attempt.cells : answers[stage]};
+  const body = {problem, progress:{turn:state.turn, shown:state.shown}, cells:stage === hiddenStage ? attempt.cells : answers[stage]};
   if (stage === hiddenStage) {
     body.edges = Object.fromEntries(Object.entries(attempt.edges).map(([view, lines]) => [view, [...lines]]));
   }
@@ -52,11 +53,12 @@ async function askHint() {
       signal:request.signal
     });
     if (!response.ok) throw new Error();
-    const {hint} = await response.json();
-    if (typeof hint !== 'string' || !hint.trim()) throw new Error();
+    const {hint, id, wrongViews} = await response.json();
+    if (typeof hint !== 'string' || !hint.trim() || !Number.isInteger(id) || state.shown.includes(id) || !Array.isArray(wrongViews)) throw new Error();
     if (state.request !== request) return;
-    state.message = hint;
-    state.used++;
+    state.message = '틀린 도면: '+wrongViews.join(', ')+' · '+hint;
+    state.shown.push(id);
+    state.turn++;
   } catch {
     if (state.request === request) state.message = hintFailure;
   } finally {
