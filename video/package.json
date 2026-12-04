@@ -1,0 +1,14 @@
+{
+  "name": "drawing-lab-video",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio src/index.jsx",
+    "render:trailer": "remotion render src/index.jsx Trailer out/trailer.mp4 --codec=h264 --muted --concurrency=3"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "remotion": "4.0.548",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  }
+}
