@@ -22,4 +22,19 @@ npm.cmd run render:trailer -- --browser-executable="C:\Program Files\Google\Chro
 
 - `src/trailer/Trailer.jsx`에서 장면 순서, 화면 이동, 자막을 수정할 수 있습니다. 시간은 프레임 단위입니다.
 - 캡처와 한글 글꼴은 `public/`에 들어 있습니다. 영상은 이 복사본을 사용합니다.
-- 과정 영상을 추가할 때는 `src/process/`에 장면을 만들고 `src/index.jsx`에 새 작품을 등록하세요. 종이 배경, 캡처 틀, 자막은 `src/shared/`에서 함께 쓸 수 있습니다.
+
+## 과정 영상 다시 만들기
+
+프로젝트 맨 위에서 `cd video`로 이동하세요. 처음이라면 `npm.cmd ci`로 필요한 프로그램을 설치한 뒤 실행하세요.
+
+```powershell
+npm.cmd run render:process
+```
+
+완성 파일은 `video/out/process.mp4`입니다. 길이는 2분 45초이고 1920×1080, 30fps입니다. 설치된 Chrome을 쓰려면 다음처럼 실행하세요.
+
+```powershell
+npm.cmd run render:process -- --browser-executable="C:\Program Files\Google\Chrome\Application\chrome.exe"
+```
+
+미리 보려면 `npm.cmd run studio:process`를 실행하세요. 과정 영상의 장면 순서, 캡처 범위, 자막은 `src/process/story.js`에 있습니다.

@@ -2,6 +2,8 @@
   "name": "drawing-lab-video",
   "private": true,
   "scripts": {
+    "studio:process": "remotion studio src/process/index.jsx",
+    "render:process": "remotion render src/process/index.jsx Process out/process.mp4 --codec=h264 --muted --concurrency=3",
     "studio": "remotion studio src/index.jsx",
     "render:trailer": "remotion render src/index.jsx Trailer out/trailer.mp4 --codec=h264 --muted --concurrency=3"
   },
