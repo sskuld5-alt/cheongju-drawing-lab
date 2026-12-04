@@ -8,6 +8,64 @@ const hiddenStage=lessons.length;
 const attempts=hiddenProblems.map(newAttempt);
 let problemIndex=0, editingLines=false, selectedView='front';
 let fromBack=false;
+const hintStates = [...lessons, ...hiddenProblems].map(() => ({used:0, message:'', request:null}));
+const hintButton = '<button type="button" class="secondary" id="hint" disabled>AI 힌트</button>';
+const hintOutput = '<div id="hintOutput" role="status"></div>';
+const hintFailure = '지금은 힌트를 불러올 수 없어요. 그림을 다시 살펴보세요.';
+
+function problemNumber() {
+  return stage + 1 + (stage === hiddenStage ? problemIndex : 0);
+}
+function currentResults() {
+  return stage === hiddenStage ? attempts[problemIndex].verdicts : verdicts[stage];
+}
+function canAsk(state) {
+  const results = Object.values(currentResults());
+  return results.length === Object.keys(views).length && results.includes(false) && state.used < 3 && !state.request;
+}
+function updateHint() {
+  const state = hintStates[problemNumber()-1];
+  $('#hint').disabled = !canAsk(state);
+  $('#hint').textContent = state.used ? 'AI 힌트 ('+state.used+'/3)' : 'AI 힌트';
+  $('#hintOutput').textContent = state.request ? '생각 중...' : state.message;
+}
+function clearHint() {
+  const state = hintStates[problemNumber()-1];
+  state.request?.abort();
+  state.request = null;
+  state.message = '';
+}
+async function askHint() {
+  const problem = problemNumber(), state = hintStates[problem-1];
+  if (!canAsk(state)) return;
+  const request = new AbortController();
+  state.request = request;
+  updateHint();
+  const attempt = attempts[problemIndex];
+  const body = {problem, cells:stage === hiddenStage ? attempt.cells : answers[stage]};
+  if (stage === hiddenStage) {
+    body.edges = Object.fromEntries(Object.entries(attempt.edges).map(([view, lines]) => [view, [...lines]]));
+  }
+  try {
+    const response = await fetch('/api/hint', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
+      signal:request.signal
+    });
+    if (!response.ok) throw new Error();
+    const {hint} = await response.json();
+    if (typeof hint !== 'string' || !hint.trim()) throw new Error();
+    if (state.request !== request) return;
+    state.message = hint;
+    state.used++;
+  } catch {
+    if (state.request === request) state.message = hintFailure;
+  } finally {
+    if (state.request === request) {
+      state.request = null;
+      updateHint();
+    }
+  }
+}
 function tile(state){
   return '<svg aria-hidden="true" viewBox="0 0 1 1"><path fill="currentColor" d="'+paths[state]+'"/></svg>';
 }
@@ -32,7 +90,8 @@ function boards(data,interactive=false,attempt=null,zoomView=null,feedback=false
   }).join('')+'</div>';
 }
 function status(){
-  const current=stage===hiddenStage?attempts[problemIndex].verdicts:verdicts[stage];
+  const current=currentResults();
+  updateHint();
   for(const v of Object.keys(views)){
     const el=$('[data-status="'+v+'"]'), val=current[v];
     el.textContent=val===true?'✓ 맞음':val===false?'다시 확인':'';
@@ -47,7 +106,7 @@ function hiddenActivity(){
   return '<article class="model card"><div class="cardTitle"><span class="tag">숨은선 '+(problemIndex+1)+'/3</span><h2>'+problem.title+'</h2></div><div class="modelTurn"><div class="modelArt">'+drawing(problem.blocks,problem.title,fromBack)+'</div><button type="button" class="secondary" id="turnModel">'+(fromBack?'앞에서 보기':'뒤에서 보기')+'</button></div>'+heightTable(problem.blocks)+'</article>'+
     '<article class="draft card"><h2>'+(editingLines?'숨은선 그리기':'외형 칠하기')+'</h2><p>'+(editingLines?'도면을 고르고 모눈 선의 가운데를 눌러요. 다시 누르면 점선이 지워져요.':'각 도면의 왼쪽 아래를 ‘시작’ 칸에 맞춰 칠하세요.')+'</p>'+
     boards(attempt.cells,!editingLines,attempt,null,true)+'<button class="secondary" id="mode">'+(editingLines?'외형 고치기':'숨은선 그리기')+'</button>'+editor+
-    '<div class="actions"><button class="primary" id="check">정답 확인</button><button class="secondary" id="next" disabled>'+(problemIndex===attempts.length-1?'결과지 작성':'다음 문제')+'</button></div><p aria-live="polite" id="feedback"></p></article>';
+    '<div class="actions"><button class="primary" id="check">정답 확인</button>'+hintButton+'<button class="secondary" id="next" disabled>'+(problemIndex===attempts.length-1?'결과지 작성':'다음 문제')+'</button></div>'+hintOutput+'<p aria-live="polite" id="feedback"></p></article>';
 }
 function showActivity(){
   const l=lessons[stage];
@@ -55,10 +114,11 @@ function showActivity(){
   if(stage===hiddenStage){
     $('#activity').innerHTML=hiddenActivity();status();return;
   }
-  $('#activity').innerHTML='<article class="model card"><div class="cardTitle"><span class="tag">단계 '+(stage+1)+'</span><h2>'+l.title+'</h2></div><div class="modelArt">'+drawing(l.blocks,l.title)+'</div><h3>입체 관찰</h3><p>화살표 쪽에서 바라본 모양이 정면도예요. 모눈 한 칸은 블록 한 개의 폭(5mm)이에요.</p></article><article class="draft card"><h2>정투상도 작성</h2><p>‘시작’ 칸에 도형의 왼쪽 아래 칸을 맞춰 칠하세요. 면 사이의 선은 생략해요.</p>'+boards(answers[stage],true)+'<div class="actions"><button class="primary" id="check">정답 확인</button><button class="secondary" id="next" disabled>다음 단계</button></div><div class="sr" aria-live="polite" id="feedback"></div></article>';
+  $('#activity').innerHTML='<article class="model card"><div class="cardTitle"><span class="tag">단계 '+(stage+1)+'</span><h2>'+l.title+'</h2></div><div class="modelArt">'+drawing(l.blocks,l.title)+'</div><h3>입체 관찰</h3><p>화살표 쪽에서 바라본 모양이 정면도예요. 모눈 한 칸은 블록 한 개의 폭(5mm)이에요.</p></article><article class="draft card"><h2>정투상도 작성</h2><p>‘시작’ 칸에 도형의 왼쪽 아래 칸을 맞춰 칠하세요. 면 사이의 선은 생략해요.</p>'+boards(answers[stage],true)+'<div class="actions"><button class="primary" id="check">정답 확인</button>'+hintButton+'<button class="secondary" id="next" disabled>다음 단계</button></div>'+hintOutput+'<div class="sr" aria-live="polite" id="feedback"></div></article>';
   status();
 }
 $('#activity').onclick=e=>{
+  if(e.target.closest('#hint')){askHint();return;}
   const cell=e.target.closest('button[data-cell]');
   if(stage===hiddenStage){
     const attempt=attempts[problemIndex], button=e.target.closest('button');
@@ -66,6 +126,7 @@ $('#activity').onclick=e=>{
     let focus='';
     if(cell){
       const {view,cell:index}=cell.dataset;
+      clearHint();
       attempt.cells[view][index]=1-attempt.cells[view][index];
       delete attempt.verdicts[view];
       focus='[data-view="'+view+'"][data-cell="'+index+'"]';
@@ -76,6 +137,7 @@ $('#activity').onclick=e=>{
     }else if(button.dataset.zoom){
       selectedView=button.dataset.zoom;focus='[data-zoom="'+selectedView+'"]';
     }else if(button.dataset.edge){
+      clearHint();
       const edges=attempt.edges[selectedView], key=button.dataset.edge;
       if(edges.has(key))edges.delete(key);else edges.add(key);
       delete attempt.verdicts[selectedView];
@@ -83,6 +145,7 @@ $('#activity').onclick=e=>{
     }else if(button.id==='check'){
       grade(attempt);focus='#check';
     }else if(button.id==='next' && !button.disabled){
+      clearHint();
       if(problemIndex===attempts.length-1){
         finished=true;tab(false);$('#student input').focus();return;
       }
@@ -97,6 +160,7 @@ $('#activity').onclick=e=>{
   }
   if(cell){
     const v=cell.dataset.view,i=Number(cell.dataset.cell),row=answers[stage][v];
+    clearHint();
     row[i]=(row[i]+1)%(stage===2?6:2);
     cell.querySelector('path').setAttribute('d',paths[row[i]]);
     cell.setAttribute('aria-label',cellLabel(views[v],i,row[i]));
@@ -106,6 +170,7 @@ $('#activity').onclick=e=>{
     status();
     $('#feedback').textContent=Object.keys(views).map(v=>views[v]+' '+(verdicts[stage][v]?'맞음':'다시 확인')).join(', ');
   }else if(e.target.id==='next' && !$('#next').disabled){
+    clearHint();
     if(stage===1){$('#tutorial').showModal();}
     else if(stage===0){stage++; showActivity();$('#progress').scrollIntoView();}
     else{$('#hiddenTutorial').showModal();}

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lessons, faces, project, hiddenProblems, projectHiddenEdges } from '../public/geometry.mjs';
 import { newAttempt, grade } from '../public/hidden.mjs';
+import { diagnose } from '../lib/hint-diagnosis.mjs';
 const expected = [
  {top:'000010110',front:'000000110',right:'000000110'},
  {top:'000001111',front:'000101111',right:'000110110'},
@@ -79,4 +80,40 @@ test('외형과 숨은선 공동 채점 및 문제별 답 분리',()=>{
   assert.equal(a.verdicts.front,false);
   assert.deepEqual(b.edges,noEdges());
   assert.deepEqual(b.verdicts,{});
+});
+
+test('여섯 문제의 정답과 평면도 칸 누락·초과 진단', () => {
+  for (const [index, {blocks}] of [...lessons, ...hiddenProblems].entries()) {
+    const cells = project(blocks);
+    const edges = projectHiddenEdges(blocks);
+    const answer = {problem:index+1, cells, edges};
+    assert.deepEqual(diagnose(answer), []);
+    cells.top[cells.top.indexOf(1)] = 0;
+    assert.deepEqual(diagnose(answer), [{view:'평면도',kind:'칸 누락'}]);
+    cells.top[0] = 1;
+    assert.deepEqual(new Set(diagnose(answer).map(item => item.kind)), new Set(['칸 초과','칸 누락']));
+  }
+});
+
+test('낮은 윤곽, 윤곽 아래 빈칸, 빗면 모양과 방향 구분', () => {
+  const cells = project(lessons[2].blocks);
+  const answer = {problem:3, cells};
+  for (const [index, state, kind] of [[19,0,'높이 부족'], [25,0,'칸 누락'], [20,1,'칸 모양'], [20,3,'빗면 방향']]) {
+    const original = cells.front[index];
+    cells.front[index] = state;
+    assert.deepEqual(diagnose(answer), [{view:'정면도',kind}]);
+    cells.front[index] = original;
+  }
+});
+
+test('숨은선 실수는 해당 도면과 실수 종류만 반환', () => {
+  for (const [index, {blocks}] of hiddenProblems.entries()) {
+    const edges = projectHiddenEdges(blocks);
+    const answer = {problem:4+index, cells:project(blocks), edges};
+    const view = index === 1 ? 'right' : 'front';
+    const name = index === 1 ? '우측면도' : '정면도';
+    edges[view].clear();
+    edges[view].add('v/0/1');
+    assert.deepEqual(diagnose(answer), [{view:name,kind:'숨은선 누락'}, {view:name,kind:'숨은선 초과'}]);
+  }
 });
