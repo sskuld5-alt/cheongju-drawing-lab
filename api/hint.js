@@ -50,9 +50,9 @@ export default {
     const mistakes = diagnose(answer);
     if (!mistakes.length) return reply(422);
     const key = process.env.ANTHROPIC_API_KEY;
-    if (!key) return reply(503);
+    if (!key) return reply(503, {error:'api_key_missing'});
 
-    // Accept only observation prompts derived from this answer's mistake categories.
+    // Claude selects a numbered prompt. Only server-authored text reaches the student.
     const candidates = mistakes.flatMap(({view, kind}) =>
       questions[kind].map(question => view+'를 다시 살펴봐요. '+question));
     try {
@@ -62,17 +62,27 @@ export default {
         signal:AbortSignal.timeout(12000),
         body:JSON.stringify({
           model:process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5', max_tokens:200,
-          system:'중학교 2학년 제도 수업입니다. 실수를 살펴보고 학생이 먼저 생각해 보면 좋을 힌트를 후보 중 하나 골라 그대로 답하세요. 다른 설명은 붙이지 마세요.',
-          messages:[{role:'user', content:JSON.stringify({mistakes, candidates})}]
+          system:'중학교 2학년 제도 수업입니다. 실수를 살펴보고 학생이 먼저 생각해 보면 좋을 힌트를 골라 주세요.',
+          tools:[{
+            name:'select_hint', description:'학생에게 보여 줄 후보의 번호를 고릅니다.',
+            input_schema:{type:'object', properties:{number:{type:'integer', minimum:1, maximum:candidates.length}},
+              required:['number'], additionalProperties:false}
+          }],
+          tool_choice:{type:'tool', name:'select_hint'},
+          messages:[{role:'user', content:JSON.stringify({mistakes,
+            candidates:candidates.map((text, index) => ({number:index+1, text}))})}]
         })
       });
-      if (!response.ok) return reply(502);
+      if (!response.ok) return reply(502, {error:'claude_http_error', upstreamStatus:response.status});
       const result = await response.json();
-      const hint = result.content?.filter(block => block.type === 'text').map(block => block.text).join('').trim();
-      if (result.stop_reason !== 'end_turn' || !candidates.includes(hint)) return reply(502);
-      return reply(200, {hint});
-    } catch {
-      return reply(502);
+      const choices = result.content?.filter(block => block.type === 'tool_use' && block.name === 'select_hint');
+      const number = choices?.length === 1 && choices[0].input?.number;
+      if (result.stop_reason !== 'tool_use' || !Number.isInteger(number) || number < 1 || number > candidates.length) {
+        return reply(502, {error:'invalid_hint_selection'});
+      }
+      return reply(200, {hint:candidates[number-1]});
+    } catch (error) {
+      return reply(502, {error:error.name === 'TimeoutError' ? 'claude_timeout' : 'claude_response_error'});
     }
   }
 };
