@@ -117,6 +117,22 @@ function showActivity(){
 }
 $('#activity').onclick=e=>{
   if(e.target.closest('#hint')){askHint();return;}
+  if(e.target.closest('#check')){
+    const attempt=stage===hiddenStage ? attempts[problemIndex] : null;
+    const cells=attempt ? attempt.cells : answers[stage];
+    const hasCells=Object.values(cells).some(row=>row.some(Boolean));
+    const hasLines=attempt && Object.values(attempt.edges).some(lines=>lines.size>0);
+    if(!hasCells && !hasLines){
+      for(const view of Object.keys(views))delete currentResults()[view];
+      showActivity();
+      $('#check').focus({preventScroll:true});
+      $('#feedback').classList.remove('sr');
+      $('#feedback').textContent=attempt
+        ? '먼저 모눈에 칸을 칠해 보세요. 숨은선은 ‘숨은선 그리기’에서 그릴 수 있어요.'
+        : '먼저 모눈에 칸을 칠해 보세요.';
+      return;
+    }
+  }
   const cell=e.target.closest('button[data-cell]');
   if(stage===hiddenStage){
     const attempt=attempts[problemIndex], button=e.target.closest('button');
@@ -160,6 +176,8 @@ $('#activity').onclick=e=>{
     const v=cell.dataset.view,i=Number(cell.dataset.cell),row=answers[stage][v];
     clearHint();
     row[i]=(row[i]+1)%(stage===2?6:2);
+    $('#feedback').textContent='';
+    $('#feedback').classList.add('sr');
     cell.querySelector('path').setAttribute('d',paths[row[i]]);
     cell.setAttribute('aria-label',cellLabel(views[v],i,row[i]));
     delete verdicts[stage][v]; status();
